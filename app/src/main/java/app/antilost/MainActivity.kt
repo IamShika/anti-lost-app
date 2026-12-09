@@ -90,6 +90,7 @@ class MainActivity : Activity() {
         list.addView(text("Anti-Lost setup", 26f, bold = true))
         list.addView(text("Version $version · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", 13f))
 
+        renderCrash()
         renderPartner()
         renderHeartbeat()
 
@@ -124,6 +125,15 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
         })
+    }
+
+    /** If the app crashed last time, show the reason so it can be sent to Claude. */
+    private fun renderCrash() {
+        val f = java.io.File(filesDir, "crash.txt")
+        if (!f.exists()) return
+        list.addView(text("The app crashed last time. Long-press to copy this and send it:", 15f, bold = true, color = RED, top = 24))
+        list.addView(text(f.readText().take(3000), 11f).apply { setTextIsSelectable(true) })
+        list.addView(button("Clear crash report") { f.delete(); render() })
     }
 
     private fun renderPartner() {

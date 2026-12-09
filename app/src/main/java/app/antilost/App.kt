@@ -10,6 +10,14 @@ import com.google.firebase.FirebaseOptions
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Save any crash to a file, so the next launch can show why (no PC or logcat needed).
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            java.io.File(filesDir, "crash.txt").writeText(
+                "${java.util.Date()}\n${android.util.Log.getStackTraceString(error)}"
+            )
+            previous?.uncaughtException(thread, error)
+        }
         // Values from google-services.json, set here so we need no extra Gradle plugin.
         FirebaseApp.initializeApp(
             this,

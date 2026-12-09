@@ -22,15 +22,22 @@ object Pairing {
 
     fun unpair(ctx: Context) = prefs(ctx).edit().clear().apply()
 
+    /** Why the last sign-in failed, shown on screen. */
+    var signInError: String? = null
+
     /** Gives the Firebase user id of this phone, signing in anonymously the first time. */
     fun withUser(done: (String?) -> Unit) {
         val auth = FirebaseAuth.getInstance()
         auth.currentUser?.let { return done(it.uid) }
-        auth.signInAnonymously().addOnCompleteListener { done(it.result?.user?.uid) }
+        auth.signInAnonymously().addOnCompleteListener {
+            // it.result throws if sign-in failed, so check first.
+            signInError = it.exception?.message
+            done(if (it.isSuccessful) it.result.user?.uid else null)
+        }
     }
 
     fun createCode(ctx: Context, done: (String?) -> Unit) = withUser { uid ->
-        if (uid == null) return@withUser done("Could not sign in. Check the internet connection.")
+        if (uid == null) return@withUser done("Could not sign in: $signInError")
         val code = "%06d".format(SecureRandom().nextInt(1_000_000))
         val pair = db.collection("pairs").document()
         pair.set(mapOf("members" to listOf(uid)))
@@ -46,7 +53,7 @@ object Pairing {
     }
 
     fun join(ctx: Context, code: String, done: (String?) -> Unit) = withUser { uid ->
-        if (uid == null) return@withUser done("Could not sign in. Check the internet connection.")
+        if (uid == null) return@withUser done("Could not sign in: $signInError")
         db.collection("codes").document(code).get()
             .addOnSuccessListener { snap ->
                 val pairId = snap.getString("pairId") ?: return@addOnSuccessListener done("No such code. Check the 6 digits.")
