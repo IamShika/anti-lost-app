@@ -20,6 +20,21 @@ object Pairing {
     fun pairId(ctx: Context): String? = prefs(ctx).getString("pairId", null)
     fun code(ctx: Context): String? = prefs(ctx).getString("code", null)
 
+    fun partnerUid(ctx: Context): String? = prefs(ctx).getString("partnerUid", null)
+    fun savePartner(ctx: Context, uid: String) = prefs(ctx).edit().putString("partnerUid", uid).apply()
+
+    /** Partner's user id, from the phone's memory or else read once from Firestore. */
+    fun withPartner(ctx: Context, myUid: String, done: (String?) -> Unit) {
+        partnerUid(ctx)?.let { return done(it) }
+        val pairId = pairId(ctx) ?: return done(null)
+        db.collection("pairs").document(pairId).get().addOnCompleteListener { t ->
+            @Suppress("UNCHECKED_CAST")
+            val other = (t.result?.takeIf { t.isSuccessful }?.get("members") as? List<String>)?.firstOrNull { it != myUid }
+            if (other != null) savePartner(ctx, other)
+            done(other)
+        }
+    }
+
     fun unpair(ctx: Context) = prefs(ctx).edit().clear().apply()
 
     /** Why the last sign-in failed, shown on screen. */

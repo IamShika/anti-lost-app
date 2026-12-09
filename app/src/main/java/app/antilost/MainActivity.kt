@@ -41,8 +41,49 @@ class MainActivity : Activity() {
         }
     }
 
+    // Live Bluetooth test: both phones broadcast and listen while this screen is open.
+    private var bleLive = false
+    private var adv: android.bluetooth.le.AdvertiseCallback? = null
+    private var scan: android.bluetooth.le.ScanCallback? = null
+    private var lastHeard = 0L
+    private val bleView by lazy { TextView(this).apply { textSize = 20f; setTextColor(Color.BLACK) } }
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun toggleBleTest() {
+        if (bleLive) return stopBleTest().also { render() }
+        val me = myUid ?: return
+        val partner = Pairing.partnerUid(this) ?: return
+        bleLive = true
+        bleView.text = "Listening… start the test on the other phone too."
+        adv = Ble.startAdvertising(this, me)
+        scan = Ble.startScan(this, partner) { rssi ->
+            lastHeard = System.currentTimeMillis()
+            bleView.text = "Partner signal: $rssi dBm\n${Ble.describe(rssi)}"
+        }
+        if (adv == null || scan == null) bleView.text = "Bluetooth could not start. Is it switched on?"
+        // If nothing is heard for 5 s, say so.
+        ticker.post(object : Runnable {
+            override fun run() {
+                if (!bleLive) return
+                if (lastHeard > 0 && System.currentTimeMillis() - lastHeard > 5_000) bleView.text = "Partner not heard for 5 s"
+                ticker.postDelayed(this, 1_000)
+            }
+        })
+        render()
+    }
+
+    private fun stopBleTest() {
+        bleLive = false
+        Ble.stopScan(this, scan)
+        Ble.stopAdvertising(this, adv)
+        scan = null
+        adv = null
+        lastHeard = 0
+    }
+
     override fun onPause() {
         super.onPause()
+        stopBleTest()
         listeners.forEach { it.remove() }
         listeners.clear()
     }
@@ -64,7 +105,10 @@ class MainActivity : Activity() {
             listeners += pair.addSnapshotListener { snap, _ ->
                 @Suppress("UNCHECKED_CAST")
                 members = (snap?.get("members") as? List<String>) ?: emptyList()
-                if (members.size == 2) Pairing.forgetCode(this)
+                if (members.size == 2) {
+                    Pairing.forgetCode(this)
+                    members.firstOrNull { it != uid }?.let { Pairing.savePartner(this, it) }
+                }
                 render()
             }
             listeners += pair.collection("phones").addSnapshotListener { snap, _ ->
@@ -160,6 +204,8 @@ class MainActivity : Activity() {
             val d = distance(me, partner)
             if (d != null) list.addView(text(d, 17f, bold = true, top = 8))
             list.addView(button("Check now") { startForegroundService(Intent(this, CheckService::class.java)) })
+            list.addView(button(if (bleLive) "Stop Bluetooth test" else "Bluetooth test (live)") { toggleBleTest() })
+            if (bleLive) list.addView(bleView)
         }
         list.addView(button("Unpair this phone") {
             Pairing.unpair(this)
@@ -174,7 +220,8 @@ class MainActivity : Activity() {
         if (p == null || !p.exists()) return "no report yet."
         val minutes = (System.currentTimeMillis() - (p.getLong("clientTime") ?: 0)) / 60_000
         val acc = p.getDouble("acc")?.let { "location ±${it.toInt()} m" } ?: "no location"
-        return "${p.getString("model")}, ${minutes} min ago, battery ${p.getLong("battery")}%, $acc."
+        val ble = p.getLong("bleRssi")?.let { "hears partner at $it dBm" } ?: "does not hear partner by Bluetooth"
+        return "${p.getString("model")}, ${minutes} min ago, battery ${p.getLong("battery")}%, $acc, $ble."
     }
 
     /** Straight-line distance between the two last reports, with the GPS error margin. */
