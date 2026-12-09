@@ -7,14 +7,26 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.ListenerRegistration
 
-// Main screen: the heartbeat log on top, then the Setup checks (each row turns green when OK).
+// Main screen: partner phone, heartbeat log, then the Setup checks (each row turns green when OK).
 class MainActivity : Activity() {
     private lateinit var list: LinearLayout
+    private lateinit var codeInput: EditText
+
+    // Live data from Firestore, refreshed by listeners while the screen is open.
+    private var myUid: String? = null
+    private var members: List<String> = emptyList()
+    private var phones: Map<String, DocumentSnapshot> = emptyMap()
+    private var message: String? = null
+    private val listeners = mutableListOf<ListenerRegistration>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,6 +35,16 @@ class MainActivity : Activity() {
             setPadding(40, 64, 40, 64)
         }
         setContentView(ScrollView(this).apply { addView(list) })
+        codeInput = EditText(this).apply {
+            hint = "6-digit code"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        listeners.forEach { it.remove() }
+        listeners.clear()
     }
 
     // Runs every time you come back from a Settings page or a permission pop-up.
@@ -30,6 +52,32 @@ class MainActivity : Activity() {
         super.onResume()
         Heartbeat.scheduleNext(this) // starts the heartbeat the first time the app is opened
         render()
+        listen()
+    }
+
+    /** Watch the pair and both phones' reports, and redraw when they change. */
+    private fun listen() {
+        val pairId = Pairing.pairId(this) ?: return
+        Pairing.withUser { uid ->
+            myUid = uid
+            val pair = Pairing.db.collection("pairs").document(pairId)
+            listeners += pair.addSnapshotListener { snap, _ ->
+                @Suppress("UNCHECKED_CAST")
+                members = (snap?.get("members") as? List<String>) ?: emptyList()
+                if (members.size == 2) Pairing.forgetCode(this)
+                render()
+            }
+            listeners += pair.collection("phones").addSnapshotListener { snap, _ ->
+                phones = snap?.documents?.associateBy { it.id } ?: emptyMap()
+                render()
+            }
+        }
+    }
+
+    private fun done(error: String?) {
+        message = error
+        render()
+        listen()
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
@@ -42,6 +90,7 @@ class MainActivity : Activity() {
         list.addView(text("Anti-Lost setup", 26f, bold = true))
         list.addView(text("Version $version · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", 13f))
 
+        renderPartner()
         renderHeartbeat()
 
         list.addView(text("Setup", 22f, bold = true, top = 48))
@@ -76,6 +125,60 @@ class MainActivity : Activity() {
             }
         })
     }
+
+    private fun renderPartner() {
+        list.addView(text("Partner phone", 22f, bold = true, top = 32))
+        message?.let { list.addView(text(it, 15f, bold = true, color = RED)) }
+        val pairId = Pairing.pairId(this)
+
+        if (pairId == null) {
+            list.addView(text("Not paired. On one phone tap Create code; on the other, type that code and tap Join.", 15f))
+            list.addView(button("Create code") { Pairing.createCode(this, ::done) })
+            list.addView(codeInput)
+            list.addView(button("Join") { Pairing.join(this, codeInput.text.toString().trim(), ::done) })
+            return
+        }
+
+        if (members.size < 2) {
+            list.addView(text("Waiting for the other phone. On it, open Anti-Lost and type:", 15f))
+            list.addView(text(Pairing.code(this) ?: "…", 40f, bold = true, color = Color.BLACK))
+        } else {
+            val me = phones[myUid]
+            val partner = phones[members.firstOrNull { it != myUid }]
+            list.addView(text("This phone: " + describe(me), 15f, top = 8))
+            list.addView(text("Partner: " + describe(partner), 15f, top = 8))
+            val d = distance(me, partner)
+            if (d != null) list.addView(text(d, 17f, bold = true, top = 8))
+            list.addView(button("Check now") { startForegroundService(Intent(this, CheckService::class.java)) })
+        }
+        list.addView(button("Unpair this phone") {
+            Pairing.unpair(this)
+            onPause()
+            members = emptyList()
+            phones = emptyMap()
+            render()
+        })
+    }
+
+    private fun describe(p: DocumentSnapshot?): String {
+        if (p == null || !p.exists()) return "no report yet."
+        val minutes = (System.currentTimeMillis() - (p.getLong("clientTime") ?: 0)) / 60_000
+        val acc = p.getDouble("acc")?.let { "location ±${it.toInt()} m" } ?: "no location"
+        return "${p.getString("model")}, ${minutes} min ago, battery ${p.getLong("battery")}%, $acc."
+    }
+
+    /** Straight-line distance between the two last reports, with the GPS error margin. */
+    private fun distance(a: DocumentSnapshot?, b: DocumentSnapshot?): String? {
+        val lat1 = a?.getDouble("lat") ?: return null
+        val lat2 = b?.getDouble("lat") ?: return null
+        val out = FloatArray(1)
+        android.location.Location.distanceBetween(lat1, a.getDouble("lng")!!, lat2, b.getDouble("lng")!!, out)
+        val margin = (a.getDouble("acc") ?: 0.0) + (b.getDouble("acc") ?: 0.0)
+        return "Distance: ${out[0].toInt()} m (GPS error up to ±${margin.toInt()} m)"
+    }
+
+    private fun button(label: String, onClick: () -> Unit) =
+        Button(this).apply { text = label; setOnClickListener { onClick() } }
 
     private fun renderHeartbeat() {
         val clock = java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())

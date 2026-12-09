@@ -76,5 +76,13 @@ class HeartbeatReceiver : BroadcastReceiver() {
         }
         Heartbeat.log(ctx, kind)
         Heartbeat.scheduleNext(ctx)
+        if (kind == "check" && Pairing.pairId(ctx) != null) {
+            try {
+                ctx.startForegroundService(Intent(ctx, CheckService::class.java))
+            } catch (e: Exception) {
+                // Android refused to start the check in the background. Logged so we can see it.
+                Heartbeat.log(ctx, "blocked")
+            }
+        }
     }
 }
