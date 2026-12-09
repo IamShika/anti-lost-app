@@ -115,6 +115,11 @@ fun setupChecks(a: Activity): List<Check> {
             { if (sdk >= 34) open(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT) },
         ),
         Check(
+            "Install updates", "Let Anti-Lost update itself from GitHub.",
+            { a.packageManager.canRequestPackageInstalls() },
+            { open(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES) },
+        ),
+        Check(
             "Do Not Disturb access", "Let the alarm sound when Do Not Disturb is on.",
             { notifications.isNotificationPolicyAccessGranted },
             { open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, withPackage = false) },

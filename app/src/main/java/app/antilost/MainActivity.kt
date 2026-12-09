@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private var members: List<String> = emptyList()
     private var phones: Map<String, DocumentSnapshot> = emptyMap()
     private var message: String? = null
+    private var updateStatus: String? = null
     private val listeners = mutableListOf<ListenerRegistration>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,6 +134,12 @@ class MainActivity : Activity() {
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         list.addView(text("Anti-Lost setup", 26f, bold = true))
         list.addView(text("Version $version · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", 13f))
+        list.addView(button("Check for update") {
+            updateStatus = "Checking…"
+            render()
+            Thread { Updater.run(this) { msg -> runOnUiThread { updateStatus = msg; render() } } }.start()
+        })
+        updateStatus?.let { list.addView(text(it, 14f, bold = true)) }
 
         renderCrash()
         renderPartner()

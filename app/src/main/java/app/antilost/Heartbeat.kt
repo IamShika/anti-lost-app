@@ -101,6 +101,7 @@ class HeartbeatReceiver : BroadcastReceiver() {
         Heartbeat.log(ctx, kind)
         Heartbeat.scheduleNext(ctx)
         if (kind == "update") remindFullScreen(ctx)
+        if (kind == "check") Updater.maybeAuto(ctx)
         if ((kind == "check" || kind == "retry") && Pairing.pairId(ctx) != null) {
             try {
                 ctx.startForegroundService(
