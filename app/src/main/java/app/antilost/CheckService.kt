@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -60,7 +61,14 @@ class CheckService : Service() {
             }
         }
         try {
-            if (Build.VERSION.SDK_INT >= 30) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                // Ask for a precise fix (GPS when possible); the default request gave only ±100 m.
+                val request = LocationRequest.Builder(0)
+                    .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                    .setDurationMillis(30_000)
+                    .build()
+                lm.getCurrentLocation(provider, request, null, mainExecutor) { finish(it) }
+            } else if (Build.VERSION.SDK_INT >= 30) {
                 lm.getCurrentLocation(provider, null, mainExecutor) { finish(it) }
             } else {
                 lm.requestSingleUpdate(provider, LocationListener { finish(it) }, Looper.getMainLooper())

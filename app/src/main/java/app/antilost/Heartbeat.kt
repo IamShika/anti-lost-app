@@ -18,14 +18,20 @@ object Heartbeat {
     fun scheduleNext(ctx: Context) {
         val step = INTERVAL_MIN * 60_000L
         // Same clock boundary on both phones, so they check at the same moment.
-        val next = (System.currentTimeMillis() / step + 1) * step
+        // +60 s: Oppo/realme sometimes fire a few seconds early; without it we'd check twice.
+        val next = ((System.currentTimeMillis() + 60_000) / step + 1) * step
         val pi = PendingIntent.getBroadcast(
             ctx, 0, Intent(ctx, HeartbeatReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
+            // Alarm-clock alarms are never delayed by Android or by Oppo/realme battery saving
+            // (plain exact alarms arrived up to 7 min late in testing). Shows an alarm icon.
+            val open = PendingIntent.getActivity(
+                ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            )
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(next, open), pi)
         } else {
             // Without the exact-alarm permission Android may run this late; the setup screen shows it red.
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
