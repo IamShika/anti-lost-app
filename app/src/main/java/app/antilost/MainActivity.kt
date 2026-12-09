@@ -205,7 +205,7 @@ class MainActivity : Activity() {
             if (d != null) list.addView(text(d, 17f, bold = true, top = 8))
             val state = getSharedPreferences("state", MODE_PRIVATE).getString("result", "TOGETHER")
             list.addView(text("Status: " + state!!.lowercase(), 17f, bold = true, color = if (state == "TOGETHER") GREEN else RED))
-            list.addView(button("Check now") { startForegroundService(Intent(this, CheckService::class.java)) })
+            list.addView(button("Check now") { startForegroundService(Intent(this, CheckService::class.java).putExtra(CheckService.EXTRA_MANUAL, true)) })
             list.addView(button(if (bleLive) "Stop Bluetooth test" else "Bluetooth test (live)") { toggleBleTest() })
             if (bleLive) list.addView(bleView)
         }

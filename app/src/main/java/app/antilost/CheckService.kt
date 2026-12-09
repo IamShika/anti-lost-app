@@ -45,6 +45,7 @@ class CheckService : Service() {
         if (!running) {
             running = true
             retry = intent?.getBooleanExtra(EXTRA_RETRY, false) == true
+            manual = intent?.getBooleanExtra(EXTRA_MANUAL, false) == true
             handler.postDelayed({ stopSelf() }, 120_000) // never run longer than 2 minutes
             Pairing.withUser { uid -> if (uid == null) stopSelf() else check(uid) }
         }
@@ -52,6 +53,7 @@ class CheckService : Service() {
     }
 
     private var retry = false
+    private var manual = false
     private var partnerUid: String? = null
     private var advertising: AdvertiseCallback? = null
     private var scanning: ScanCallback? = null
@@ -139,6 +141,8 @@ class CheckService : Service() {
             .set(report, SetOptions.merge())
             .addOnCompleteListener {
                 Heartbeat.log(this, if (it.isSuccessful) "sent" else "send-failed")
+                // Check now runs on one phone only (the partner is not broadcasting), so it only reports.
+                if (manual) return@addOnCompleteListener stopSelf()
                 // Give the partner phone time to upload its own report from this round.
                 handler.postDelayed({ decide(pairId, rssi, loc) }, 20_000)
             }
@@ -185,6 +189,7 @@ class CheckService : Service() {
     companion object {
         const val SCAN_MS = 15_000L
         const val EXTRA_RETRY = "retry"
+        const val EXTRA_MANUAL = "manual"
     }
 
     override fun onDestroy() {
