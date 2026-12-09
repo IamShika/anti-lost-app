@@ -31,6 +31,9 @@ class App : Application() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHECKS_CHANNEL, "Background checks", NotificationManager.IMPORTANCE_MIN)
         )
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(Alerts.CHANNEL, "Alerts", NotificationManager.IMPORTANCE_HIGH)
+        )
     }
 
     companion object {

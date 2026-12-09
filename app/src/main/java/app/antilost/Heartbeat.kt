@@ -39,6 +39,23 @@ object Heartbeat {
         ctx.getSharedPreferences("heartbeat", Context.MODE_PRIVATE).edit().putLong("next", next).apply()
     }
 
+    const val ACTION_RETRY = "app.antilost.RETRY"
+
+    /** One quick re-check in 1 minute, when a check could not decide. */
+    fun scheduleRetry(ctx: Context) {
+        val pi = PendingIntent.getBroadcast(
+            ctx, 1, Intent(ctx, HeartbeatReceiver::class.java).setAction(ACTION_RETRY),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val at = System.currentTimeMillis() + 60_000
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
     fun nextAt(ctx: Context): Long =
         ctx.getSharedPreferences("heartbeat", Context.MODE_PRIVATE).getLong("next", 0)
 
@@ -78,17 +95,32 @@ class HeartbeatReceiver : BroadcastReceiver() {
         val kind = when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> "boot"
             Intent.ACTION_MY_PACKAGE_REPLACED -> "update"
+            Heartbeat.ACTION_RETRY -> "retry"
             else -> "check"
         }
         Heartbeat.log(ctx, kind)
         Heartbeat.scheduleNext(ctx)
-        if (kind == "check" && Pairing.pairId(ctx) != null) {
+        if (kind == "update") remindFullScreen(ctx)
+        if ((kind == "check" || kind == "retry") && Pairing.pairId(ctx) != null) {
             try {
-                ctx.startForegroundService(Intent(ctx, CheckService::class.java))
+                ctx.startForegroundService(
+                    Intent(ctx, CheckService::class.java).putExtra(CheckService.EXTRA_RETRY, kind == "retry")
+                )
             } catch (e: Exception) {
                 // Android refused to start the check in the background. Logged so we can see it.
                 Heartbeat.log(ctx, "blocked")
             }
         }
+    }
+
+    /** Android 14+ switches the full-screen permission off after each sideloaded update. */
+    private fun remindFullScreen(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 34) return
+        if (ctx.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()) return
+        Alerts.show(
+            ctx, 9, "Switch the full-screen alarm back on",
+            "Android turned it off after the update. Tap to fix.",
+            Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:${ctx.packageName}")),
+        )
     }
 }

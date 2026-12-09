@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.Looper
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 
 /**
  * One background check: get a location fix and the battery level, upload them, stop.
@@ -43,12 +44,15 @@ class CheckService : Service() {
         }
         if (!running) {
             running = true
-            handler.postDelayed({ stopSelf() }, 90_000) // never run longer than 90 s
+            retry = intent?.getBooleanExtra(EXTRA_RETRY, false) == true
+            handler.postDelayed({ stopSelf() }, 120_000) // never run longer than 2 minutes
             Pairing.withUser { uid -> if (uid == null) stopSelf() else check(uid) }
         }
         return START_NOT_STICKY
     }
 
+    private var retry = false
+    private var partnerUid: String? = null
     private var advertising: AdvertiseCallback? = null
     private var scanning: ScanCallback? = null
 
@@ -66,6 +70,7 @@ class CheckService : Service() {
             if (waiting == 0) upload(myUid, fix, bestRssi)
         }
         Pairing.withPartner(this, myUid) { partner ->
+            partnerUid = partner
             if (partner == null) return@withPartner partDone()
             scanning = Ble.startScan(this, partner) { rssi -> bestRssi = maxOf(bestRssi ?: rssi, rssi) }
             handler.postDelayed({
@@ -134,12 +139,52 @@ class CheckService : Service() {
             .set(report, SetOptions.merge())
             .addOnCompleteListener {
                 Heartbeat.log(this, if (it.isSuccessful) "sent" else "send-failed")
+                // Give the partner phone time to upload its own report from this round.
+                handler.postDelayed({ decide(pairId, rssi, loc) }, 20_000)
+            }
+    }
+
+    private fun decide(pairId: String, rssi: Int?, loc: Location?) {
+        val partner = partnerUid ?: return stopSelf()
+        Pairing.db.collection("pairs").document(pairId).collection("phones").document(partner)
+            .get(Source.SERVER)
+            .addOnCompleteListener { t ->
+                if (!t.isSuccessful) {
+                    Heartbeat.log(this, "offline")
+                    return@addOnCompleteListener stopSelf()
+                }
+                act(Decision.decide(rssi, loc, t.result, System.currentTimeMillis()))
                 stopSelf()
             }
     }
 
+    private fun act(outcome: Decision.Outcome) {
+        var result = outcome.result
+        if (result == Decision.Result.UNSURE) {
+            if (!retry) {
+                Heartbeat.log(this, "unsure")
+                Heartbeat.scheduleRetry(this)
+                return
+            }
+            // Still unsure one minute later: Bluetooth cannot hear the partner well, so treat as apart.
+            result = Decision.Result.SEPARATED
+        }
+        Heartbeat.log(this, result.name.lowercase())
+        val prefs = getSharedPreferences("state", MODE_PRIVATE)
+        val previous = prefs.getString("result", Decision.Result.TOGETHER.name)
+        if (previous == result.name) return
+        prefs.edit().putString("result", result.name).apply()
+        when (result) {
+            Decision.Result.SEPARATED -> Alerts.show(this, 2, "Phones separated", "The other phone is ${outcome.why}.")
+            Decision.Result.TOGETHER -> Alerts.show(this, 2, "Phones together again", outcome.why)
+            Decision.Result.SILENT -> Alerts.show(this, 2, "Partner phone is quiet", "Its ${outcome.why}.")
+            Decision.Result.UNSURE -> {}
+        }
+    }
+
     companion object {
         const val SCAN_MS = 15_000L
+        const val EXTRA_RETRY = "retry"
     }
 
     override fun onDestroy() {
