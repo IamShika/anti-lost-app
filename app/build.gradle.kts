@@ -20,8 +20,8 @@ android {
             // The key comes from GitHub Secrets; the same key every build, so updates install.
             storeFile = file(System.getenv("KEYSTORE_PATH") ?: "release.jks")
             storePassword = System.getenv("KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("KEY_ALIAS")
-            keyPassword = System.getenv("KEY_PASSWORD")
+            keyAlias = "antilost"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
         }
     }
 
