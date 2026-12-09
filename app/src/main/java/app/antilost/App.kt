@@ -22,10 +22,10 @@ class App : Application() {
         FirebaseApp.initializeApp(
             this,
             FirebaseOptions.Builder()
-                .setProjectId("anti-lost-770cc")
-                .setApplicationId("1:895359800239:android:30bfc1c1bcc3b74be5555a")
-                .setApiKey("AIzaSyC2nsdJtxC76SRkM1zDTpr5hNweffhvfdo")
-                .setGcmSenderId("895359800239")
+                .setProjectId("anti-lost-69b25")
+                .setApplicationId("1:1031069781371:android:2a5c627ef0f140d0aec1de")
+                .setApiKey("AIzaSyAMTqdCKNgLh4VKSzwBfQKO8KSTpKDwa7M")
+                .setGcmSenderId("1031069781371")
                 .build(),
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(
