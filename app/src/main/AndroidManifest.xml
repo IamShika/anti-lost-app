@@ -60,6 +60,15 @@
             android:name=".UpdateReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".ModeReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".AlertService"
+            android:exported="false"
+            android:foregroundServiceType="location|connectedDevice" />
+
         <service
             android:name=".CheckService"
             android:exported="false"

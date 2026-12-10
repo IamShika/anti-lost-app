@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private var members: List<String> = emptyList()
     private var phones: Map<String, DocumentSnapshot> = emptyMap()
     private var message: String? = null
+    private var mode = Modes.NORMAL
     private var updateStatus: String? = null
     private val listeners = mutableListOf<ListenerRegistration>()
 
@@ -106,6 +107,8 @@ class MainActivity : Activity() {
             listeners += pair.addSnapshotListener { snap, _ ->
                 @Suppress("UNCHECKED_CAST")
                 members = (snap?.get("members") as? List<String>) ?: emptyList()
+                mode = snap?.getString("mode") ?: Modes.NORMAL
+                if (snap != null && snap.exists()) Modes.react(this, snap)
                 if (members.size == 2) {
                     Pairing.forgetCode(this)
                     members.firstOrNull { it != uid }?.let { Pairing.savePartner(this, it) }
@@ -210,8 +213,11 @@ class MainActivity : Activity() {
             list.addView(text("Partner: " + describe(partner), 15f, top = 8))
             val d = distance(me, partner)
             if (d != null) list.addView(text(d, 17f, bold = true, top = 8))
-            val state = getSharedPreferences("state", MODE_PRIVATE).getString("result", "TOGETHER")
-            list.addView(text("Status: " + state!!.lowercase(), 17f, bold = true, color = if (state == "TOGETHER") GREEN else RED))
+            val label = mapOf(
+                Modes.NORMAL to "Normal", Modes.ASKING to "Asking: leave it behind?", Modes.AWAY to "Still away",
+                Modes.ASK_THERE to "Asking: you still there?", Modes.LOST to "LOST", Modes.STOLEN to "STOLEN",
+            )
+            list.addView(text("Mode: " + (label[mode] ?: mode), 17f, bold = true, color = if (mode == Modes.NORMAL) GREEN else RED))
             list.addView(button("Check now") { startForegroundService(Intent(this, CheckService::class.java).putExtra(CheckService.EXTRA_MANUAL, true)) })
             list.addView(button(if (bleLive) "Stop Bluetooth test" else "Bluetooth test (live)") { toggleBleTest() })
             if (bleLive) list.addView(bleView)

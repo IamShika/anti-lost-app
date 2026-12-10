@@ -16,6 +16,10 @@ service cloud.firestore {
       }
       allow get: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn() && request.resource.data.members == [request.auth.uid];
+      // A member may change the shared mode fields, but never the member list.
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.members
+        && request.resource.data.members == resource.data.members;
       // The second phone may add itself, and only itself, while the pair has one member.
       allow update: if signedIn()
         && resource.data.members.size() == 1

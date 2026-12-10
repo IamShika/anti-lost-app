@@ -160,7 +160,6 @@ class CheckService : Service() {
                     return@addOnCompleteListener stopSelf()
                 }
                 act(Decision.decide(rssi, loc, t.result, System.currentTimeMillis()))
-                stopSelf()
             }
     }
 
@@ -170,22 +169,18 @@ class CheckService : Service() {
             if (!retry) {
                 Heartbeat.log(this, "unsure")
                 Heartbeat.scheduleRetry(this)
-                return
+                return stopSelf()
             }
             // Still unsure one minute later: Bluetooth cannot hear the partner well, so treat as apart.
             result = Decision.Result.SEPARATED
         }
         Heartbeat.log(this, result.name.lowercase())
-        val prefs = getSharedPreferences("state", MODE_PRIVATE)
-        val previous = prefs.getString("result", Decision.Result.TOGETHER.name)
-        if (previous == result.name) return
-        prefs.edit().putString("result", result.name).apply()
-        when (result) {
-            Decision.Result.SEPARATED -> Alerts.show(this, 2, "Phones separated", "The other phone is ${outcome.why}.")
-            Decision.Result.TOGETHER -> Alerts.show(this, 2, "Phones together again", outcome.why)
-            Decision.Result.SILENT -> Alerts.show(this, 2, "Partner phone is quiet", "Its ${outcome.why}.")
-            Decision.Result.UNSURE -> {}
+        getSharedPreferences("state", MODE_PRIVATE).edit().putString("result", result.name).apply()
+        if (result == Decision.Result.SILENT) {
+            Alerts.show(this, 2, "Partner phone is quiet", "Its ${outcome.why}.")
+            return stopSelf()
         }
+        Modes.onDecision(this, result, outcome.bestRssi) { stopSelf() }
     }
 
     companion object {

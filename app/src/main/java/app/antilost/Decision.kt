@@ -19,7 +19,7 @@ object Decision {
 
     enum class Result { TOGETHER, SEPARATED, UNSURE, SILENT }
 
-    class Outcome(val result: Result, val why: String)
+    class Outcome(val result: Result, val why: String, val bestRssi: Int? = null)
 
     fun decide(myRssi: Int?, myLoc: Location?, partner: DocumentSnapshot?, now: Long): Outcome {
         val partnerTime = partner?.getLong("clientTime") ?: 0
@@ -30,7 +30,7 @@ object Decision {
         // What either phone heard in this round (the partner's value only if from the last 3 minutes).
         val partnerRssi = partner?.getLong("bleRssi")?.toInt()?.takeIf { now - partnerTime < 3 * 60_000 }
         val best = listOfNotNull(myRssi, partnerRssi).maxOrNull()
-        if (best != null && best >= TOGETHER_RSSI) return Outcome(Result.TOGETHER, "Bluetooth $best dBm")
+        if (best != null && best >= TOGETHER_RSSI) return Outcome(Result.TOGETHER, "Bluetooth $best dBm", best)
 
         val lat = partner?.getDouble("lat")
         val lng = partner?.getDouble("lng")
