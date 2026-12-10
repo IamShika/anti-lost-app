@@ -131,10 +131,12 @@ class CheckService : Service() {
         )
         // null = partner not heard by Bluetooth during this check.
         report["bleRssi"] = rssi ?: FieldValue.delete()
+        if (loc == null) Heartbeat.log(this, "no-location")
         if (loc != null) {
             report["lat"] = loc.latitude
             report["lng"] = loc.longitude
-            report["acc"] = loc.accuracy.toDouble()
+            // Some phones report ±0 m when they do not know the accuracy; treat that as ±50 m.
+            report["acc"] = if (loc.hasAccuracy() && loc.accuracy > 0) loc.accuracy.toDouble() else 50.0
             report["fixTime"] = loc.time
         }
         Pairing.db.collection("pairs").document(pairId).collection("phones").document(uid)

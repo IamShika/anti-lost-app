@@ -37,7 +37,8 @@ object Decision {
         if (myLoc != null && lat != null && lng != null) {
             val out = FloatArray(1)
             Location.distanceBetween(myLoc.latitude, myLoc.longitude, lat, lng, out)
-            val margin = myLoc.accuracy + (partner.getDouble("acc") ?: 0.0)
+            val myAcc = if (myLoc.hasAccuracy() && myLoc.accuracy > 0) myLoc.accuracy.toDouble() else 50.0
+            val margin = myAcc + (partner.getDouble("acc") ?: 50.0)
             // Only trust GPS when the distance is beyond the range even after the error margin.
             if (out[0] - margin > RANGE_M) return Outcome(Result.SEPARATED, "about ${out[0].toInt()} m apart")
         }
