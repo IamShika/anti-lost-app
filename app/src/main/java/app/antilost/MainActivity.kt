@@ -218,6 +218,14 @@ class MainActivity : Activity() {
                 Modes.ASK_THERE to "Asking: you still there?", Modes.LOST to "LOST", Modes.STOLEN to "STOLEN",
             )
             list.addView(text("Mode: " + (label[mode] ?: mode), 17f, bold = true, color = if (mode == Modes.NORMAL) GREEN else RED))
+            val speed = Speed.factor(this)
+            if (speed != 1) list.addView(text("TEST SPEED ${speed}x: checks every ${15 / speed} min", 16f, bold = true, color = RED))
+            val speeds = LinearLayout(this)
+            for (f in Speed.CHOICES) speeds.addView(button(if (f == speed) "[${f}x]" else "${f}x") {
+                Pairing.pairId(this)?.let { Pairing.db.collection("pairs").document(it).update("speed", f) }
+            })
+            list.addView(text("Test speed (both phones):", 14f, top = 8))
+            list.addView(speeds)
             list.addView(button("Check now") { startForegroundService(Intent(this, CheckService::class.java).putExtra(CheckService.EXTRA_MANUAL, true)) })
             list.addView(button(if (bleLive) "Stop Bluetooth test" else "Bluetooth test (live)") { toggleBleTest() })
             if (bleLive) list.addView(bleView)

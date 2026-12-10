@@ -75,6 +75,7 @@ object Modes {
 
     /** Show the right notification for the current mode, and arm its timeout. Runs on both phones. */
     fun react(ctx: Context, s: DocumentSnapshot) {
+        Speed.save(ctx, (s.getLong("speed") ?: 1).toInt())
         val mode = mode(s)
         val since = since(s)
         val prefs = ctx.getSharedPreferences("mode", Context.MODE_PRIVATE)
@@ -96,12 +97,12 @@ object Modes {
             }
             AWAY -> {
                 notify(ctx, "Oh okay, you're still away", "Anti-Lost keeps checking quietly.")
-                timeout(ctx, AWAY, since, since + AWAY_MS)
+                timeout(ctx, AWAY, since, since + Speed.ms(ctx, AWAY_MS))
             }
             ASK_THERE -> {
                 notify(ctx, "Hey! You've been away for a while", "You still there? No answer in 5 min marks the phone lost.",
                     answer(ctx, ASK_THERE, since, true, "Yes"), answer(ctx, ASK_THERE, since, false, "No"))
-                timeout(ctx, ASK_THERE, since, since + THERE_MS)
+                timeout(ctx, ASK_THERE, since, since + Speed.ms(ctx, THERE_MS))
             }
             LOST -> notify(ctx, "Phone marked LOST", "Sound the alarm on the lost phone for 10 minutes?",
                 answer(ctx, LOST, since, true, "Sound alarm"))
@@ -159,7 +160,7 @@ object Modes {
                 ASKING -> if (yes) enter(AWAY) else enter(STOLEN, mapOf("alarmFor" to partner, "answeredBy" to me))
                 ASK_THERE -> if (yes) enter(AWAY) else enter(LOST)
                 // The phone you tap on is the one you have, so the partner rings.
-                LOST -> mapOf("alarmFor" to partner, "alarmUntil" to now() + RING_MS)
+                LOST -> mapOf("alarmFor" to partner, "alarmUntil" to now() + Speed.ms(ctx, RING_MS))
                 else -> null
             }
         }, done)

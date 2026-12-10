@@ -16,10 +16,10 @@ object Heartbeat {
 
     /** Set the exact alarm for the next quarter hour. Safe to call many times: it replaces the old one. */
     fun scheduleNext(ctx: Context) {
-        val step = INTERVAL_MIN * 60_000L
+        val step = Speed.ms(ctx, INTERVAL_MIN * 60_000L)
         // Same clock boundary on both phones, so they check at the same moment.
-        // +60 s: Oppo/realme sometimes fire a few seconds early; without it we'd check twice.
-        val next = ((System.currentTimeMillis() + 60_000) / step + 1) * step
+        // Small head start: Oppo/realme sometimes fire a few seconds early; without it we'd check twice.
+        val next = ((System.currentTimeMillis() + step / 4) / step + 1) * step
         val pi = PendingIntent.getBroadcast(
             ctx, 0, Intent(ctx, HeartbeatReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -48,7 +48,7 @@ object Heartbeat {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val at = System.currentTimeMillis() + 60_000
+        val at = System.currentTimeMillis() + Speed.ms(ctx, 60_000)
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } else {
