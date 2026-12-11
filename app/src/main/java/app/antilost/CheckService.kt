@@ -73,7 +73,8 @@ class CheckService : Service() {
         }
         Pairing.withPartner(this, myUid) { partner ->
             partnerUid = partner
-            if (partner == null) return@withPartner partDone()
+            // Check now: the partner is not broadcasting, so listening would only waste 15 s.
+            if (partner == null || manual) return@withPartner partDone()
             scanning = Ble.startScan(this, partner) { rssi -> bestRssi = maxOf(bestRssi ?: rssi, rssi) }
             handler.postDelayed({
                 Ble.stopScan(this, scanning)

@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private var phones: Map<String, DocumentSnapshot> = emptyMap()
     private var message: String? = null
     private var mode = Modes.NORMAL
+    private var checking = false
     private var updateStatus: String? = null
     private val listeners = mutableListOf<ListenerRegistration>()
 
@@ -117,6 +118,7 @@ class MainActivity : Activity() {
             }
             listeners += pair.collection("phones").addSnapshotListener { snap, _ ->
                 phones = snap?.documents?.associateBy { it.id } ?: emptyMap()
+                if (snap?.metadata?.hasPendingWrites() == false) checking = false // a fresh report arrived
                 render()
             }
         }
@@ -230,7 +232,14 @@ class MainActivity : Activity() {
             })
             list.addView(text("Test speed (both phones):", 14f, top = 8))
             list.addView(speeds)
-            list.addView(button("Check now") { startForegroundService(Intent(this, CheckService::class.java).putExtra(CheckService.EXTRA_MANUAL, true)) })
+            list.addView(button(if (checking) "Checking… (up to 30 s)" else "Check now") {
+                if (checking) return@button
+                checking = true
+                render()
+                startForegroundService(Intent(this, CheckService::class.java).putExtra(CheckService.EXTRA_MANUAL, true))
+                // Fallback in case no new report arrives (no GPS fix, no internet).
+                ticker.postDelayed({ checking = false; render() }, 45_000)
+            })
             list.addView(button(if (bleLive) "Stop Bluetooth test" else "Bluetooth test (live)") { toggleBleTest() })
             if (bleLive) list.addView(bleView)
         }
