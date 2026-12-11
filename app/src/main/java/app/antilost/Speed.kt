@@ -8,7 +8,7 @@ import android.content.Context
  * The 60 s "Leave it behind?" window is never sped up, so there is still time to tap.
  */
 object Speed {
-    val CHOICES = listOf(1, 3, 5)
+    val CHOICES = listOf(1, 3, 5, 10)
 
     fun factor(ctx: Context) = ctx.getSharedPreferences("speed", Context.MODE_PRIVATE).getInt("factor", 1)
 
