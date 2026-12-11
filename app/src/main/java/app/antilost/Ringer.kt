@@ -79,11 +79,11 @@ object Ringer {
     }
 
     /**
-     * Your own sounds, once they are added as app/src/main/res/raw/lost_device1.wav (Lost)
-     * and lost_device2.wav (Stolen). Until then, the phone's default alarm sound.
+     * Your own sounds, once they are added as app/src/main/res/raw/lostdevice1.wav (Lost)
+     * and lostdevice2.wav (Stolen). Until then, the phone's default alarm sound.
      */
     private fun sound(ctx: Context, forMode: String): Uri {
-        val name = if (forMode == Modes.STOLEN) "lost_device2" else "lost_device1"
+        val name = if (forMode == Modes.STOLEN) "lostdevice2" else "lostdevice1"
         val id = ctx.resources.getIdentifier(name, "raw", ctx.packageName)
         if (id != 0) return Uri.parse("android.resource://${ctx.packageName}/$id")
         return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
