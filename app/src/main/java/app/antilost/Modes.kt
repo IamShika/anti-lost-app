@@ -14,7 +14,7 @@ import com.google.firebase.firestore.DocumentSnapshot
  * The shared mode of the pair, stored in Firestore at pairs/{pairId}:
  *   mode  NORMAL | ASKING | AWAY | ASK_THERE | LOST | STOLEN
  *   since when the current mode started (ms)
- *   alarmFor / alarmUntil  which phone should ring, and until when (milestone 7 plays it)
+ *   alarmFor / alarmUntil  which phone should ring, and until when (Lost only; Stolen rings until together)
  * Both phones change it only inside transactions, so if they act at the same moment
  * the first change wins and the second one sees it and does nothing.
  */
@@ -104,9 +104,17 @@ object Modes {
                     answer(ctx, ASK_THERE, since, true, "Yes"), answer(ctx, ASK_THERE, since, false, "No"))
                 timeout(ctx, ASK_THERE, since, since + Speed.ms(ctx, THERE_MS))
             }
-            LOST -> notify(ctx, "Phone marked LOST", "Sound the alarm on the lost phone for 10 minutes?",
-                answer(ctx, LOST, since, true, "Sound alarm"))
-            STOLEN -> notify(ctx, "STOLEN mode", "The other phone will ring until the phones are under 2 m apart.")
+            LOST -> if ((s.getLong("alarmUntil") ?: 0) > now()) {
+                notify(ctx, "Phone marked LOST", "The lost phone is ringing.", answer(ctx, LOST, since, false, "Stop alarm"))
+            } else {
+                notify(ctx, "Phone marked LOST", "Sound the alarm on the lost phone for 10 minutes?",
+                    answer(ctx, LOST, since, true, "Sound alarm"))
+            }
+            STOLEN -> if (s.getString("alarmFor") == myUid()) {
+                notify(ctx, "This phone was reported STOLEN", "It rings until it is back next to the other phone.")
+            } else {
+                notify(ctx, "STOLEN mode", "The other phone rings and sends its location every 30 s. Bring the phones under 2 m apart to stop it.")
+            }
         }
         AlertService.start(ctx)
     }
@@ -152,7 +160,7 @@ object Modes {
 
     /** A Yes/No tap. Only counts if the question is still open (same mode, same start time). */
     fun onAnswer(ctx: Context, question: String, since: Long, yes: Boolean, done: () -> Unit) {
-        val me = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+        val me = myUid()
         val partner = Pairing.partnerUid(ctx) ?: ""
         update(ctx, { s ->
             if (mode(s) != question || since(s) != since) return@update null
@@ -160,11 +168,20 @@ object Modes {
                 ASKING -> if (yes) enter(AWAY) else enter(STOLEN, mapOf("alarmFor" to partner, "answeredBy" to me))
                 ASK_THERE -> if (yes) enter(AWAY) else enter(LOST)
                 // The phone you tap on is the one you have, so the partner rings.
-                LOST -> mapOf("alarmFor" to partner, "alarmUntil" to now() + Speed.ms(ctx, RING_MS))
+                LOST -> if (yes) mapOf("alarmFor" to partner, "alarmUntil" to now() + Speed.ms(ctx, RING_MS))
+                else mapOf("alarmUntil" to 0L)
                 else -> null
             }
         }, done)
     }
+
+    fun myUid() = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+
+    /** "Stop alarm" on the lost phone's red screen. */
+    fun stopAlarm(ctx: Context) = update(ctx, { s -> if (mode(s) == LOST) mapOf("alarmUntil" to 0L) else null })
+
+    /** Stolen mode ends when the owner's phone hears the other one under 2 m away. */
+    fun backTogether(ctx: Context) = update(ctx, { s -> if (mode(s) == STOLEN) enter(NORMAL) else null })
 
     /** A question's time ran out, or 35 minutes away have passed. */
     fun onTimeout(ctx: Context, mode: String, since: Long, done: () -> Unit) = update(ctx, { s ->

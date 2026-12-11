@@ -34,6 +34,7 @@ class App : Application() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(Alerts.CHANNEL, "Alerts", NotificationManager.IMPORTANCE_HIGH)
         )
+        Ringer.createChannel(this)
     }
 
     companion object {

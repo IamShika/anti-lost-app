@@ -7,10 +7,6 @@ import android.bluetooth.le.ScanCallback
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.location.LocationRequest
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -82,64 +78,15 @@ class CheckService : Service() {
                 partDone()
             }, SCAN_MS)
         }
-        getFix { fix = it; partDone() }
-    }
-
-    @Suppress("MissingPermission", "DEPRECATION") // permissions are checked on the setup screen
-    private fun getFix(done: (Location?) -> Unit) {
-        val lm = getSystemService(LocationManager::class.java)
-        val provider = when {
-            Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            else -> LocationManager.NETWORK_PROVIDER
-        }
-        var finished = false
-        val finish = { loc: Location? ->
-            if (!finished) {
-                finished = true
-                // No fresh fix (e.g. deep indoors): fall back to the newest one Android already has.
-                done(loc ?: lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time })
-            }
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= 31) {
-                // Ask for a precise fix (GPS when possible); the default request gave only ±100 m.
-                val request = LocationRequest.Builder(0)
-                    .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
-                    .setDurationMillis(30_000)
-                    .build()
-                lm.getCurrentLocation(provider, request, null, mainExecutor) { finish(it) }
-            } else if (Build.VERSION.SDK_INT >= 30) {
-                lm.getCurrentLocation(provider, null, mainExecutor) { finish(it) }
-            } else {
-                lm.requestSingleUpdate(provider, LocationListener { finish(it) }, Looper.getMainLooper())
-            }
-        } catch (e: Exception) {
-            finish(null)
-        }
-        handler.postDelayed({ finish(null) }, 40_000)
+        Locate.once(this) { fix = it; partDone() }
     }
 
     private fun upload(uid: String, loc: Location?, rssi: Int?) {
         val pairId = Pairing.pairId(this) ?: return stopSelf()
-        val battery = getSystemService(BatteryManager::class.java)
-            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val report = mutableMapOf<String, Any>(
-            "battery" to battery,
-            "clientTime" to System.currentTimeMillis(),
-            "time" to FieldValue.serverTimestamp(),
-            "model" to "${Build.MANUFACTURER} ${Build.MODEL}",
-        )
+        val report = Locate.report(this, loc)
         // null = partner not heard by Bluetooth during this check.
         report["bleRssi"] = rssi ?: FieldValue.delete()
         if (loc == null) Heartbeat.log(this, "no-location")
-        if (loc != null) {
-            report["lat"] = loc.latitude
-            report["lng"] = loc.longitude
-            // Some phones report ±0 m when they do not know the accuracy; treat that as ±50 m.
-            report["acc"] = if (loc.hasAccuracy() && loc.accuracy > 0) loc.accuracy.toDouble() else 50.0
-            report["fixTime"] = loc.time
-        }
         Pairing.db.collection("pairs").document(pairId).collection("phones").document(uid)
             .set(report, SetOptions.merge())
             .addOnCompleteListener {
